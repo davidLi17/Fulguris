@@ -36,8 +36,10 @@
 
     <dimen name="dialog_max_size">350dp</dimen>
     <dimen name="dialog_padding">24dp</dimen>
-    <dimen name="toolbar_height_portrait">56dp</dimen>
-    <dimen name="toolbar_height_landscape">52dp</dimen>
+    <dimen name="toolbar_height_portrait">40dp</dimen>
+    <dimen name="toolbar_height_landscape">40dp</dimen>
+    <dimen name="fullscreen_button_size">32dp</dimen>
+    <dimen name="fullscreen_button_margin">6dp</dimen>
 
     <dimen name="vertical_tab_width">350dp</dimen>
     <dimen name="desktop_tab_width">175dp</dimen>

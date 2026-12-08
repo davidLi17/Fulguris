@@ -4,3 +4,5 @@
 manifest-merger-release-report.txt
 # Release build outputs (APK/AAB copies, metadata, baseline profiles).
 slionsFull*/
+!src/slionsFullFdroid/
+!src/slionsFullFdroid/**

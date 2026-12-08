@@ -6,6 +6,7 @@ automated testing; see docs/features/agent-variant.md.
 
     python scripts/tools/build.py                    # agentDebug (default)
     python scripts/tools/build.py --build-type agentRelease
+    python scripts/tools/build.py --build-type personalRelease
 """
 from __future__ import annotations
 

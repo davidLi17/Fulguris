@@ -52,7 +52,11 @@ fun WebBrowserActivity.applyWindowInsets(view: View, windowInsets: WindowInsetsC
 
     // Workout our insets according to configuration
     // From API 35 layoutInDisplayCutoutMode is useless, instead of relying on the root window we need to adjust our layout ourselves
-    val insets = windowInsets.getInsets(if (!configPrefs.useCutoutArea) {
+    val fullscreen = configPrefs.hideToolBar
+    val insets = windowInsets.getInsets(if (fullscreen) {
+        // Transient system bars revealed by an OS edge gesture must not shift the page.
+        if (!configPrefs.useCutoutArea) WindowInsetsCompat.Type.displayCutout() else 0
+    } else if (!configPrefs.useCutoutArea) {
         // Exclude display cutout
         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
     } else {
@@ -74,7 +78,7 @@ fun WebBrowserActivity.applyWindowInsets(view: View, windowInsets: WindowInsetsC
         // Apply vertical margins for status and navigation bar to our UI layout
         // Thus the drawers are still showing below the status bar
         topMargin = insets.top
-        bottomMargin = insets.bottom + (gestureInsets.bottom * configPrefs.systemGestureClearance / 100).toInt()
+        bottomMargin = insets.bottom + if (fullscreen) 0 else (gestureInsets.bottom * configPrefs.systemGestureClearance / 100).toInt()
 
 
         //leftMargin = gestureInsets.left

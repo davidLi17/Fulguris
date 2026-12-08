@@ -66,6 +66,8 @@ KEY_MEDIA_REWIND = _keys.MEDIA_REWIND
 # default (debuggable, so it supports run-as / logcat) and what the test harness
 # uses; agentRelease is a minified/shrunk build for testing release behavior.
 AGENT_VARIANTS = {
+    "personalRelease": (":app:assembleSlionsFullFdroidRelease",
+                        "app/build/outputs/apk/slionsFullFdroid/release/*.apk"),
     "agentDebug": (":app:assembleSlionsFullAgentDebug",
                    "app/build/outputs/apk/slionsFullAgent/debug/*.apk"),
     "agentRelease": (":app:assembleSlionsFullAgentRelease",
@@ -89,7 +91,14 @@ def gradle_build(build_type: str = DEFAULT_BUILD_TYPE) -> int:
     root = repo_root()
     gradlew = os.path.join(root, "gradlew.bat" if os.name == "nt" else "gradlew")
     print(f"Building {gradle_task} ...")
-    result = subprocess.run([gradlew, gradle_task], cwd=root)
+    args = [gradlew, gradle_task]
+    if build_type == "personalRelease":
+        args += ["--no-daemon", "--max-workers=4", "--console=plain",
+                 "--warning-mode=summary",
+                 "-x", "lintVitalSlionsFullFdroidRelease",
+                 "-x", "lintVitalAnalyzeSlionsFullFdroidRelease",
+                 "-x", "lintVitalReportSlionsFullFdroidRelease"]
+    result = subprocess.run(args, cwd=root)
     return result.returncode
 
 

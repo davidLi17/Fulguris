@@ -217,6 +217,43 @@
 
         </androidx.drawerlayout.widget.DrawerLayout>
 
+        <!-- Fullscreen controls overlay the page; expanding them never measures the WebView. -->
+        <!-- Keep this root child fixed: reparent only the inner FrameLayout for HTML fullscreen. -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:elevation="8dp">
+
+            <FrameLayout
+                android:id="@+id/fullscreenToolbarHost"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:elevation="8dp"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/fullscreenToolbarOutside"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/fullscreenToolbarButton"
+                    android:layout_width="@dimen/fullscreen_button_size"
+                    android:layout_height="@dimen/fullscreen_button_size"
+                    android:layout_gravity="top|left"
+                    android:elevation="8dp"
+                    android:padding="6dp"
+                    android:background="@drawable/fullscreen_menu_background"
+                    android:src="@drawable/ic_fullscreen_menu"
+                    android:contentDescription="@string/action_menu"
+                    android:focusable="true" />
+            </FrameLayout>
+        </FrameLayout>
+
         <!-- Android TV cursor overlay, controlled by fulguris.cursor.CursorController.
              The CursorView is transparent and non-focusable and spans the WHOLE activity (toolbar
              AND web view, even over the drawers) so the cursor can be used over the toolbar as
@@ -230,12 +267,14 @@
         <FrameLayout
             android:id="@+id/cursorOverlayHost"
             android:layout_width="match_parent"
+            android:elevation="9dp"
             android:layout_height="match_parent" >
 
             <fulguris.cursor.CursorView
                 android:id="@+id/cursorOverlay"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:elevation="9dp"
                 android:alpha="0"
                 android:visibility="gone" />
         </FrameLayout>

@@ -1,4 +1,11 @@
 # Fulguris
+
+This fork distributes **Fulguris 自用版**, a personal build with explicit fullscreen
+toolbar controls and a compact address bar. It is maintained separately from the
+official Fulguris releases. Download the signed Android APK from
+[this fork's releases](https://github.com/davidLi17/Fulguris/releases).
+Original Fulguris attribution and the MPL-2.0 / CPAL-1.0 license files are retained.
+
 [![Discord Invite](https://img.shields.io/discord/828559272752840713?color=%23525dea&label=Chat&logo=discord&logoColor=white)](https://discord.com/invite/7M4Ms5dMZE)
 
 Fulguris is a [web browser] for Android. Through a customizable interface it offers a premium experience on a range of Android, Chromebooks and Windows 11 devices.

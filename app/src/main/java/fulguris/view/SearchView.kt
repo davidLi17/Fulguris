@@ -34,6 +34,7 @@ class SearchView @JvmOverloads constructor(
     interface EditListener {
         fun onEditStart()
         fun onEditEnd()
+        fun onEditCancelled() {}
     }
 
     var onPreFocusListener: PreFocusListener? = null
@@ -276,7 +277,9 @@ class SearchView @JvmOverloads constructor(
         if (!isEditing) {
             return
         }
-        if (isKeyboardShown) {
+        val keyboardShown = androidx.core.view.ViewCompat.getRootWindowInsets(this)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) ?: isKeyboardShown
+        if (keyboardShown) {
             // First press hides the keyboard, keeping the suggestion popup.
             hideKeyboard()
         } else {
@@ -369,6 +372,7 @@ class SearchView @JvmOverloads constructor(
         editListener?.onEditEnd()
         dismissDropDown()
         inputMethodManager?.hideSoftInputFromWindow(windowToken, 0)
+        editListener?.onEditCancelled()
     }
 
     private fun resetEditingState() {

@@ -100,7 +100,7 @@ class MenuPopupWindow : PopupWindow {
     private fun scrollToStart(aDelay: Long = 300) {
         iBinding.scrollViewItems.postDelayed(
             {
-                if (contentView.context.configPrefs.toolbarsBottom) {
+                if ((contentView.context as WebBrowserActivity).usesBottomToolbar) {
                     iBinding.scrollViewItems.smoothScrollTo(0, iBinding.scrollViewItems.height)
                 } else {
                     iBinding.scrollViewItems.smoothScrollTo(0, 0)
@@ -126,7 +126,7 @@ class MenuPopupWindow : PopupWindow {
         // Guard: skip if contentView isn't ready (e.g., called before showAtLocation)
         if (contentView == null) return
 
-        val toolbarsBottom = contentView.context.configPrefs.toolbarsBottom
+        val toolbarsBottom = (contentView.context as WebBrowserActivity).usesBottomToolbar
 
         // Set animation style
         animationStyle = if (toolbarsBottom) {
@@ -235,7 +235,7 @@ class MenuPopupWindow : PopupWindow {
 
         // Re-add views in the correct order and make them visible
         // Reverse order if toolbars are at bottom
-        val orderedViews = if (contentView.context.configPrefs.toolbarsBottom) {
+        val orderedViews = if ((contentView.context as WebBrowserActivity).usesBottomToolbar) {
             allViews.reversed()
         } else {
             allViews
@@ -638,13 +638,13 @@ class MenuPopupWindow : PopupWindow {
         aAnchor.getLocationInWindow(anchorLoc)
 
         // Show our popup menu from the right side of the screen below our anchor
-        val gravity = if (contentView.context.configPrefs.toolbarsBottom) {
+        val gravity = if ((contentView.context as WebBrowserActivity).usesBottomToolbar) {
             Gravity.BOTTOM or Gravity.RIGHT
         } else {
             Gravity.TOP or Gravity.RIGHT
         }
 
-        val yOffset = if (contentView.context.configPrefs.toolbarsBottom) {
+        val yOffset = if ((contentView.context as WebBrowserActivity).usesBottomToolbar) {
             (contentView.context as WebBrowserActivity).iBinding.root.height - anchorLoc[1] - aAnchor.height
         } else {
             anchorLoc[1]

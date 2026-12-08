@@ -128,9 +128,9 @@ android {
         slions {
             dimension "BRAND"
             isDefault = true
-            applicationId "net.slions.fulguris"
-            versionCode libs.versions.slions.version.code.get().toInteger()
-            versionName libs.versions.slions.version.name.get()
+            applicationId "org.fulguris.personal"
+            versionCode 2026120801
+            versionName "26.12.8-lhg"
         }
 
         /*

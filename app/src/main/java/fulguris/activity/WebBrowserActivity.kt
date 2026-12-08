@@ -297,6 +297,12 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     lateinit var iBinding: ActivityMainBinding
     lateinit var iBindingToolbarContent: ToolbarContentBinding
 
+    private lateinit var iFullscreenToolbar: FullscreenToolbarController
+    private var iFullscreenImeVisible = false
+
+    // The compact address row and its menus use the top of the screen in both modes.
+    val usesBottomToolbar: Boolean get() = false
+
     // Toolbar Views
     private lateinit var searchView: SearchView
     private lateinit var buttonSessions: ImageButton
@@ -394,6 +400,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             override fun handleOnBackPressed() {
                 if (searchView.isEditing) {
                     searchView.performBackAction()
+                    if (!searchView.isEditing) closeFullscreenToolbar()
                 } else {
                     doBackAction()
                 }
@@ -434,6 +441,10 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             Timber.d("OnApplyWindowInsetsListener")
 
             applyWindowInsets(view, windowInsets)
+            if (::iFullscreenToolbar.isInitialized) iFullscreenToolbar.applyInsets(windowInsets)
+            val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+            if (iFullscreenImeVisible && !imeVisible) setFullscreenIfNeeded()
+            iFullscreenImeVisible = imeVisible
 
             //windowInsets
             WindowInsetsCompat.CONSUMED
@@ -746,6 +757,11 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     private fun justClosedMenuCountdown() {
         iJustClosedMenu = true; mainHandler.postDelayed({iJustClosedMenu = false},250)
+        // An outside tap / back may be consumed by a popup window before it reaches our backdrop.
+        // Wait until a same-turn menu switch has had a chance to open its replacement.
+        mainHandler.post {
+            if (!iMenuCustom.isShowing && !iMenuSessions.isShowing) closeFullscreenToolbar()
+        }
     }
 
     /**
@@ -1191,6 +1207,14 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     private fun createToolbar() {
         // Create our toolbar and hook it to its parent
         iBindingToolbarContent = ToolbarContentBinding.inflate(layoutInflater, iBinding.toolbarInclude.toolbar, true)
+        iFullscreenToolbar = FullscreenToolbarController(
+            iBinding.toolbarInclude.root,
+            iBinding.fullscreenToolbarHost,
+            iBinding.fullscreenToolbarButton,
+            iBinding.fullscreenToolbarOutside,
+            onToggle = { toggleToolBar() },
+            onDismiss = { closeFullscreenToolbar() }
+        )
 
         // Stop the "Hide tool bar after" timer once the app is stopped / backgrounded.
         (this as LifecycleOwner).lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
@@ -1300,7 +1324,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         val customView = iBinding.toolbarInclude.toolbar
         customView.layoutParams = customView.layoutParams.apply {
             width = LayoutParams.MATCH_PARENT
-            height = LayoutParams.MATCH_PARENT
+            height = dimen(R.dimen.toolbar_height_portrait)
         }
 
         // Define tabs button clicks handlers
@@ -1834,6 +1858,10 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             iBindingToolbarContent.addressBarInclude.searchSslStatus.updateVisibilityForContent()
         }
 
+        override fun onEditCancelled() {
+            closeFullscreenToolbar()
+        }
+
         override fun onPreFocus() {
             // SL: hopefully not needed anymore
             // That was never working with keyboard
@@ -2034,6 +2062,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * TODO: Configuration parameter should not be needed. Remove it at some point
      */
     private fun setupToolBar(configuration: Configuration) {
+        closeFullscreenToolbar()
+        iFullscreenToolbar.restoreInline()
         initFullScreen()
         initializeToolbarHeight(configuration)
         showActionBar()
@@ -2042,7 +2072,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
         // Put our toolbar where it belongs, top or bottom according to user preferences
         iBinding.toolbarInclude.apply {
-            if (configPrefs.toolbarsBottom) {
+            if (usesBottomToolbar) {
 
                 // Move search bar to the bottom
                 iBinding.findInPageInclude.root.let {
@@ -2167,6 +2197,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 iBinding.fabInclude.fabBack.apply{removeFromParent()?.addView(this)}
             }
         }
+        updateFullscreenToolbar()
     }
 
     /**
@@ -2174,7 +2205,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     private fun setupToolBar() {
         // Check if our tool bar is long enough to display extra buttons
-        val threshold = (iBindingToolbarContent.buttonActionBack.width?:3840)*10
+        val threshold = dimen(R.dimen.toolbar_height_portrait) * 10
         // If our tool bar is longer than 10 action buttons then we show extra buttons
         (iBinding.toolbarInclude.toolbar.width>threshold).let{
             iBindingToolbarContent.buttonActionBack.isVisible = it
@@ -2203,6 +2234,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     }
 
     fun actionFocusTextField() {
+        if (iFullscreenToolbar.isActive) iFullscreenToolbar.open()
         if (!isToolBarVisible()) {
             showActionBar()
         }
@@ -3052,7 +3084,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         if (userPreferences.onTabCloseShowSnackbar && !skipNextTabClosedSnackbar) {
             // Notify user a tab was closed with an option to recover it
             makeSnackbar(
-                    getString(R.string.notify_tab_closed), Snackbar.LENGTH_SHORT, if (configPrefs.toolbarsBottom) Gravity.TOP else Gravity.BOTTOM)
+                    getString(R.string.notify_tab_closed), Snackbar.LENGTH_SHORT, if (usesBottomToolbar) Gravity.TOP else Gravity.BOTTOM)
                     .setAction(R.string.button_undo) {
                         tabsManager.recoverClosedTab()
                     }.show()
@@ -3108,6 +3140,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     override fun onPageStarted(aTab: WebPageTab) {
         if (tabsManager.currentTab==aTab) {
+            closeFullscreenToolbar()
             setTaskDescription()
             // A fresh page load is starting: cancel any pending auto-hide so the countdown
             // only runs once this new page is fully loaded.
@@ -3308,6 +3341,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     override fun setTabView(aView: View, aWasTabAdded: Boolean, aPreviousTabClosed: Boolean, aGoingBack: Boolean) {
         Timber.i("setTabView")
+        closeFullscreenToolbar()
         // A tab view is coming in: hide the no-tab empty state
         iBinding.emptyTabsView.isVisible = false
         if (lastTabView == aView) {
@@ -3677,9 +3711,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 .launch()
     }
 
-    override fun showSnackbar(@StringRes resource: Int) = snackbar(resource, if (configPrefs.toolbarsBottom) Gravity.TOP else Gravity.BOTTOM)
+    override fun showSnackbar(@StringRes resource: Int) = snackbar(resource, if (usesBottomToolbar) Gravity.TOP else Gravity.BOTTOM)
 
-    fun showSnackbar(aMessage: String) = snackbar(aMessage, if (configPrefs.toolbarsBottom) Gravity.TOP else Gravity.BOTTOM)
+    fun showSnackbar(aMessage: String) = snackbar(aMessage, if (usesBottomToolbar) Gravity.TOP else Gravity.BOTTOM)
 
     override fun tabCloseClicked(position: Int) {
         tabsManager.deleteTab(position)
@@ -3804,7 +3838,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 }
 
                 iBinding.toolbarInclude.toolbar.layoutParams.height = dimen(toolbarSize)
-                iBinding.toolbarInclude.toolbar.minimumHeight = toolbarSize
+                iBinding.toolbarInclude.toolbar.minimumHeight = dimen(toolbarSize)
                 iBinding.toolbarInclude.toolbar.requestLayout()
             }
 
@@ -3965,11 +3999,15 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         isPipRequested = false
         if (isInPictureInPictureMode) {
             // Hide toolbars and other UI for PiP
+            closeFullscreenToolbar()
+            iFullscreenToolbar.setSuppressed(true)
             iBinding.toolbarInclude.toolbar.isVisible = false
             //iBinding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         } else {
             // Restore UI when exiting PiP
             iBinding.toolbarInclude.toolbar.isVisible = true
+            iFullscreenToolbar.setSuppressed(false)
+            setFullscreenIfNeeded()
             //iBinding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
             // Clear auto-enter so pressing Home doesn't re-enter PiP
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -4042,6 +4080,16 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             return
         }
 
+        if (iFullscreenToolbar.isExpanded && !showingTabs() && !showingBookmarks()) {
+            if (searchView.isEditing) {
+                searchView.performBackAction()
+                if (!searchView.isEditing) closeFullscreenToolbar()
+            } else {
+                closeFullscreenToolbar()
+            }
+            return
+        }
+
         if (showingTabs()) {
             closePanelTabs()
         } else if (showingBookmarks()) {
@@ -4055,7 +4103,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                     if (!currentTab.isShown) {
                         onHideCustomView()
                     } else {
-                        if (isToolBarVisible()) {
+                        if (isToolBarVisible() || iFullscreenToolbar.isActive) {
                             currentTabGoBack()
                         } else {
                             showActionBar()
@@ -4065,7 +4113,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                     if (customView != null || customViewCallback != null) {
                         onHideCustomView()
                     } else {
-                        if (isToolBarVisible()) {
+                        if (isToolBarVisible() || iFullscreenToolbar.isActive) {
                             tabsManager.deleteTab(tabsManager.positionOf(currentTab))
                         } else {
                             showActionBar()
@@ -4261,6 +4309,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         if (query.isEmpty()) {
             return
         }
+        closeFullscreenToolbar()
+        if (customView != null) onHideCustomView()
         val searchUrl = "$searchText$QUERY_PLACE_HOLDER"
 
         val (url, isSearch) = smartUrlFilter(query.trim(), true, searchUrl)
@@ -4721,6 +4771,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * helper function that opens the bookmark drawer
      */
     private fun openBookmarks() {
+        closeFullscreenToolbar()
+        if (customView != null) onHideCustomView()
         if (showingTabs()) {
             closePanelTabs()
         }
@@ -4771,6 +4823,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         if (!configPrefs.tabBarInDrawer) {
             return
         }
+        closeFullscreenToolbar()
+        if (customView != null) onHideCustomView()
 
         if (showingBookmarks()) {
             closePanelBookmarks()
@@ -5017,6 +5071,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         // A video is going fullscreen: the tool bar must not auto-hide underneath it.
         cancelHideToolBarTimeout()
         setFullscreen(enabled = true, immersive = true)
+        updateFullscreenToolbar()
         currentTab?.setVisibility(INVISIBLE)
 
         // On Android 12+, enable auto-enter PiP so backgrounding during fullscreen video
@@ -5052,6 +5107,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             return
         }
         Timber.d("onHideCustomView")
+        closeFullscreenToolbar()
         currentTab.setVisibility(VISIBLE)
         currentTab.requestFocus()
         try {
@@ -5060,9 +5116,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             Timber.d("WebView is not allowed to keep the screen on")
         }
 
-        setFullscreenIfNeeded()
-        // Back to a regular page: resume the "Hide tool bar after" countdown.
-        scheduleHideToolBarTimeout()
+        iFullscreenToolbar.moveHostTo(null)
         if (fullscreenContainerView != null) {
             val parent = fullscreenContainerView?.parent as ViewGroup
             parent.removeView(fullscreenContainerView)
@@ -5072,6 +5126,10 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
         fullscreenContainerView = null
         customView = null
+        updateFullscreenToolbar()
+        setFullscreenIfNeeded()
+        // Back to a regular page: resume the "Hide tool bar after" countdown.
+        scheduleHideToolBarTimeout()
 
         Timber.d("VideoView is being stopped")
         videoView?.stopPlayback()
@@ -5171,7 +5229,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * Hide the status bar according to orientation and user preferences
      */
     private fun setFullscreenIfNeeded() {
-        setFullscreen(configPrefs.hideStatusBar, false)
+        val fullscreen = configPrefs.hideToolBar || customView != null
+        setFullscreen(fullscreen || configPrefs.hideStatusBar, fullscreen)
     }
 
 
@@ -5193,12 +5252,16 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         // In theory we should be able to use those new APIs
         //WindowCompat.getInsetsController(window,window.decorView).show(WindowInsetsCompat.Type.systemBars())
 
-        hideStatusBar = enabled
-        isImmersiveMode = immersive
+        // Browser fullscreen always hides both system bars, regardless of the scroll settings.
+        val fullscreen = configPrefs.hideToolBar || customView != null
+        val shouldHide = enabled || fullscreen
+        val shouldImmerse = immersive || fullscreen
+        hideStatusBar = shouldHide
+        isImmersiveMode = shouldImmerse
         val window = window
         val decor = window.decorView
-        if (enabled) {
-            if (immersive) {
+        if (shouldHide) {
+            if (shouldImmerse) {
                 decor.systemUiVisibility = decor.systemUiVisibility or fullScreenFlags
             } else {
                 decor.systemUiVisibility = decor.systemUiVisibility and fullScreenFlags.inv()
@@ -5210,6 +5273,16 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             decor.systemUiVisibility = decor.systemUiVisibility and fullScreenFlags.inv()
             statusBarHidden = false
+        }
+
+        val insetsController = WindowCompat.getInsetsController(window, decor)
+        if (shouldHide && shouldImmerse) {
+            insetsController.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            insetsController.show(WindowInsetsCompat.Type.navigationBars())
+            if (shouldHide) insetsController.hide(WindowInsetsCompat.Type.statusBars())
+            else insetsController.show(WindowInsetsCompat.Type.statusBars())
         }
 
         // Keep our bottom sheets dialog in sync
@@ -5249,6 +5322,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * Hide the ActionBar if we are in full-screen
      */
     override fun hideActionBar() {
+        // Scroll-down callbacks must not dismiss controls explicitly opened by the user.
+        if (iFullscreenToolbar.isActive) return
         if (isFullScreen) {
             doHideToolBar()
         }
@@ -5266,12 +5341,17 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     override fun showActionBar() {
         Timber.d("showActionBar")
+        // Scroll-up, page-top, load and tab-switch callbacks never open the fullscreen overlay.
+        if (configPrefs.hideToolBar || customView != null) return
         iBinding.toolbarInclude.toolbarLayout.visibility = View.VISIBLE
         if (tabsManager.currentTab?.isLoading != true && currentTabView?.hasFocus() == true)
             scheduleHideToolBarTimeout()
     }
 
-    private fun doHideToolBar() { iBinding.toolbarInclude.toolbarLayout.visibility = View.GONE }
+    private fun doHideToolBar() {
+        if (iFullscreenToolbar.isActive) closeFullscreenToolbar()
+        else iBinding.toolbarInclude.toolbarLayout.visibility = View.GONE
+    }
     private fun isToolBarVisible() = iBinding.toolbarInclude.toolbarLayout.visibility == View.VISIBLE
 
     /**
@@ -5295,6 +5375,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     private fun scheduleHideToolBarTimeout() {
         val timeoutSeconds = if (::searchView.isInitialized) configPrefs.hideToolBarTimeout.toInt() else 0
         cancelHideToolBarTimeout()
+        if (::iFullscreenToolbar.isInitialized && iFullscreenToolbar.isActive) return
         if (timeoutSeconds <= 0) {
             return
         }
@@ -5346,6 +5427,16 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
     private fun toggleToolBar() : Boolean
     {
+        if (iFullscreenToolbar.isActive) {
+            if (iFullscreenToolbar.isExpanded) {
+                closeFullscreenToolbar()
+                return false
+            }
+            cancelHideToolBarTimeout()
+            iFullscreenToolbar.open()
+            iBindingToolbarContent.buttonMore.requestFocus()
+            return true
+        }
         return if (isToolBarVisible()) {
             doHideToolBar()
             currentTabView?.requestFocus()
@@ -5355,6 +5446,31 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             iBindingToolbarContent.buttonMore.requestFocus()
             true
         }
+    }
+
+    private fun closeFullscreenToolbar() {
+        if (!::iFullscreenToolbar.isInitialized || !iFullscreenToolbar.close()) return
+        searchView.dismissDropDown()
+        searchView.clearFocus()
+        inputMethodManager.hideSoftInputFromWindow(searchView.windowToken, 0)
+        (customView ?: currentTabView)?.requestFocus()
+        setFullscreenIfNeeded()
+    }
+
+    private fun updateFullscreenToolbar() {
+        if (configPrefs.hideToolBar || customView != null) {
+            cancelHideToolBarTimeout()
+            iFullscreenToolbar.moveHostTo(fullscreenContainerView)
+            iFullscreenToolbar.activate()
+        } else {
+            iFullscreenToolbar.moveHostTo(null)
+            iFullscreenToolbar.restoreInline()
+        }
+        ViewCompat.getRootWindowInsets(iBinding.root)?.let { iFullscreenToolbar.applyInsets(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            iFullscreenToolbar.setSuppressed(isInPictureInPictureMode)
+        }
+        ViewCompat.requestApplyInsets(iBinding.root)
     }
 
 
@@ -5590,7 +5706,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                     if (latestVersion != BuildConfig.VERSION_NAME) {
                         // We have an update available, tell our user about it
                         makeSnackbar(
-                                getString(R.string.update_available) + " - v" + latestVersion, 5000, if (configPrefs.toolbarsBottom) Gravity.TOP else Gravity.BOTTOM) //Snackbar.LENGTH_LONG
+                                getString(R.string.update_available) + " - v" + latestVersion, 5000, if (usesBottomToolbar) Gravity.TOP else Gravity.BOTTOM) //Snackbar.LENGTH_LONG
                                 .setAction(R.string.show, OnClickListener {
                                     val url = getString(R.string.url_app_home_page)
                                     val i = Intent(Intent.ACTION_VIEW)
@@ -5649,7 +5765,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         // Show a message telling the user to contribute.
         // It provides a link to our settings Contribute section.
         makeSnackbar(
-                getString(R.string.max_tabs), 10000, if (configPrefs.toolbarsBottom) Gravity.TOP else Gravity.BOTTOM) //Snackbar.LENGTH_LONG
+                getString(R.string.max_tabs), 10000, if (usesBottomToolbar) Gravity.TOP else Gravity.BOTTOM) //Snackbar.LENGTH_LONG
                 .setAction(R.string.show, OnClickListener {
                     // We want to launch our settings activity
                     val i = Intent(this, SettingsActivity::class.java)
