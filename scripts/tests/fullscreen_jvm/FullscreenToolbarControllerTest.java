@@ -137,4 +137,90 @@ public class FullscreenToolbarControllerTest {
         assertEquals(2, inline.getChildCount());
         assertNotNull(inline.getLayoutTransition());
     }
+
+    @Test public void phonePortraitWithoutTabStripSurvivesAnimatedFullscreenTransfers() {
+        verifyFormFactorToolbar(false, 390, 844);
+    }
+
+    @Test public void tabletWithTabStripKeepsBothRowsAcrossFullscreenAndRotation() {
+        verifyFormFactorToolbar(true, 960, 1280);
+    }
+
+    /** Match toolbar.xml's parent/child structure; no browser Activity or tab adapter is loaded. */
+    private void verifyFormFactorToolbar(boolean tablet, int widthDp, int heightDp) {
+        inline.setLayoutTransition(null);
+        inline.removeAllViews();
+        LinearLayout toolbarRoot = new LinearLayout(activity);
+        toolbarRoot.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout tabContainer = new FrameLayout(activity);
+        View tabStrip = new View(activity); // TabsDesktopView's outer geometry only
+        tabContainer.addView(tabStrip, new FrameLayout.LayoutParams(-1, dp(42)));
+        tabContainer.setVisibility(tablet ? View.VISIBLE : View.GONE);
+        toolbarRoot.addView(tabContainer, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout addressRow = new LinearLayout(activity);
+        addressRow.setOrientation(LinearLayout.HORIZONTAL);
+        addressRow.addView(new View(activity), new LinearLayout.LayoutParams(0, dp(40), 1f));
+        for (int i = 0; i < 3; i++) {
+            addressRow.addView(new ImageButton(activity), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        }
+        toolbarRoot.addView(addressRow, new LinearLayout.LayoutParams(-1, dp(40)));
+        toolbarRoot.addView(new View(activity), new LinearLayout.LayoutParams(-1, dp(2)));
+        toolbar = toolbarRoot;
+        inline.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        View page = new View(activity);
+        inline.addView(page, new LinearLayout.LayoutParams(-1, 0, 1f));
+        inline.setLayoutTransition(new LayoutTransition());
+        controller = new FullscreenToolbarController(toolbar, host, button, outside,
+                () -> { controller.open(); return kotlin.Unit.INSTANCE; },
+                () -> { controller.close(); return kotlin.Unit.INSTANCE; });
+        controller.restoreInline();
+        measureRoot(widthDp, heightDp);
+        int toolbarHeight = dp(tablet ? 84 : 42); // optional 42dp tabs + 40dp address + 2dp progress
+        assertEquals(toolbarHeight, toolbar.getMeasuredHeight());
+        ViewGroup.LayoutParams original = toolbar.getLayoutParams();
+        for (int i = 0; i < 4; i++) {
+            inline.startViewTransition(toolbar);
+            controller.activate();
+            measureRoot(widthDp, heightDp);
+            assertSame(host, toolbar.getParent());
+            assertEquals(View.GONE, toolbar.getVisibility());
+            int fullscreenPageHeight = page.getHeight();
+            button.performClick();
+            measureRoot(widthDp, heightDp);
+            assertEquals(fullscreenPageHeight, page.getHeight()); // overlay does not resize the page
+            assertSame(toolbarRoot, tabContainer.getParent());
+            assertSame(tabContainer, tabStrip.getParent());
+            assertEquals(tablet ? View.VISIBLE : View.GONE, tabContainer.getVisibility());
+            assertEquals(toolbarHeight, toolbar.getMeasuredHeight());
+            assertEquals(dp(40), addressRow.getMeasuredHeight());
+            assertEquals(4, addressRow.getChildCount());
+            controller.restoreInline(); // same sequence as configuration refresh
+            measureRoot(heightDp, widthDp);
+            controller.activate();
+            measureRoot(heightDp, widthDp);
+            assertSame(host, toolbar.getParent());
+            assertFalse(controller.isExpanded());
+            controller.open();
+            measureRoot(heightDp, widthDp);
+            assertEquals(toolbarHeight, toolbar.getMeasuredHeight());
+            host.startViewTransition(toolbar);
+            controller.restoreInline();
+            measureRoot(widthDp, heightDp);
+            assertSame(inline, toolbar.getParent());
+            assertSame(original, toolbar.getLayoutParams());
+            assertEquals(0, inline.indexOfChild(toolbar));
+            assertEquals(2, inline.getChildCount());
+            assertEquals(toolbarHeight, toolbar.getMeasuredHeight());
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private void measureRoot(int widthDp, int heightDp) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(dp(widthDp), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dp(heightDp), View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, dp(widthDp), dp(heightDp));
+    }
 }

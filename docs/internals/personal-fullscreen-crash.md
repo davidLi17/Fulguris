@@ -25,13 +25,13 @@ export PATH="$JAVA_HOME/bin:$PATH"
 python3 scripts/tests/fullscreen_repro.py --out /home/builder/builds/fulguris-fullscreen-test
 ```
 
-This runs only seven JVM tests with Robolectric 4.17 / Android 15 (SDK 35), using
+This runs only nine JVM tests with Robolectric 4.17 / Android 15 (SDK 35), using
 the actual controller and transfer helper. It creates no APK and runs no app
 variant, device tests, lint or browser UI. Its only resource substitution maps
 the button-margin dimension to an Android system dimension. It explicitly starts
 a view transition to reproduce the retained-parent state without relying on
 animation timing. On the old controller, enter/exit/video-host transfer fail at
-`activate:66`, `restoreInline:55`, `moveHostTo:99`; with the fix all seven pass.
+`activate:66`, `restoreInline:55`, `moveHostTo:99`; with the fix all nine pass.
 
 Coverage: enter, exit, repeated toggles, configuration/rotation-style restoration
 and reactivation, new Activity/controller hierarchy with fullscreen enabled,
@@ -39,6 +39,17 @@ controls open then exit/reenter, video host transfer, same-parent reordering.
 The rotation/restart/menu tests exercise the controller sequence, not the full
 browser Activity or an actual PopupWindow. No Xiaomi device stack is available;
 this confirms a reproducible crash path, not identity with the user's incident.
+
+The user subsequently confirmed the incident occurred on a portrait phone; the
+tablet has not been installed. Two additional tests construct the parent/child
+structure from `toolbar.xml`: a phone with the horizontal tab container hidden,
+and a tablet with a visible 42dp horizontal tab strip. Both keep the 40dp address
+row and 2dp progress line. They exercise animated transfer, overlay expansion
+without page resizing, configuration-style rotation, and inline restoration.
+Both pass with the released controller. The tablet's actual RecyclerView tab
+adapter is not instantiated; this verifies toolbar container geometry/ownership,
+not the full phone/tablet Activity. No application code or APK changed in this
+follow-up; release tag `26.12.8-lhg.3` still identifies its original app commit.
 
 Android sources explain the retained-parent behavior:
 - https://developer.android.com/reference/android/view/ViewGroup#startViewTransition(android.view.View)
