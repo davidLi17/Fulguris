@@ -44,6 +44,9 @@ class UserPreferences @Inject constructor(
     screenSize: ScreenSize
 ) {
 
+    /** Browser fullscreen is shared by portrait, landscape and custom configurations. */
+    var fullscreen by preferences.booleanPreference("personal_fullscreen", false)
+
     /**
      * True if Web RTC is enabled in the browser, false otherwise.
      */
@@ -207,7 +210,7 @@ class UserPreferences @Inject constructor(
      *
      * @see SearchEngineProvider
      */
-    var searchChoice by preferences.intPreference(SEARCH, 1)
+    var searchChoice by preferences.intPreference(SEARCH, 3)
 
     /**
      * The custom URL which should be used for making searches.
@@ -369,7 +372,7 @@ class UserPreferences @Inject constructor(
      *
      * @see SearchEngineProvider
      */
-    var searchSuggestionChoice by preferences.intPreference(SEARCH_SUGGESTIONS, 1)
+    var searchSuggestionChoice by preferences.intPreference(SEARCH_SUGGESTIONS, 3)
 
     /**
      * Tells if user has accepted our terms and conditions.

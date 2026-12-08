@@ -413,10 +413,15 @@ class BackupSettingsFragment : AbstractSettingsFragment() {
                             val count = withContext(Dispatchers.IO) {
                                 val mimeType = context?.contentResolver?.getType(uri)
                                 inputStream?.let {
-                                    if (mimeType == "text/html") {
-                                        netscapeBookmarkFormatImporter.importBookmarks(it)
-                                    } else {
-                                        legacyBookmarkImporter.importBookmarks(it)
+                                    it.use { stream ->
+                                        // Some document providers report exported .html as text/plain or octet-stream.
+                                        val data = stream.readBytes()
+                                        val header = data.take(8192).toByteArray().toString(Charsets.UTF_8)
+                                        val html = mimeType == "text/html" || Regex(
+                                            "NETSCAPE-Bookmark-file|<dl[\\s>]|<a[\\s>]", RegexOption.IGNORE_CASE
+                                        ).containsMatchIn(header)
+                                        if (html) netscapeBookmarkFormatImporter.importBookmarks(data.inputStream())
+                                        else legacyBookmarkImporter.importBookmarks(data.inputStream())
                                     }
                                 }?.let {
                                     bookmarkRepository.addBookmarkList(it)

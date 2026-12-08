@@ -356,7 +356,7 @@
     <string name="pref_category_subscriptions">订阅</string>
     <string name="pref_summary_subscriptions">激活或取消您的订阅</string>
     <string name="pref_title_hide_status_bar">隐藏状态栏</string>
-    <string name="pref_title_hide_tool_bar">下翻时隐藏工具栏</string>
+    <string name="pref_title_hide_tool_bar">全屏</string>
     <string name="pref_title_show_tool_bar_when_scroll_up">上翻时显示工具栏</string>
     <string name="pref_title_show_tool_bar_on_page_top">在页面顶部显示工具栏</string>
     <string name="pref_title_use_cutout_area">使用刘海区域</string>
@@ -779,4 +779,11 @@
     <string name="pref_summary_cursor_action_hold">按住选择按钮打开上下文菜单的时长</string>
     <string name="pref_title_hide_tool_bar_after">在以下时间后隐藏工具栏</string>
     <string name="pref_summary_hide_tool_bar_after">在指定超时后隐藏工具栏</string>
+    <string name="personal_night_mode">夜间模式</string>
+    <string name="personal_desktop_mode">电脑模式</string>
+    <string name="personal_page_tools">页面工具</string>
+    <string name="personal_exit_incognito">退出隐身</string>
+    <string name="personal_exit_fullscreen">退出全屏</string>
+    <string name="personal_fullscreen_on">已开启，竖横屏共用；点右上角悬浮菜单呼出工具栏</string>
+    <string name="personal_fullscreen_off">已关闭，显示顶部细工具栏</string>
 </resources>

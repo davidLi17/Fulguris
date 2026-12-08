@@ -52,7 +52,7 @@ fun WebBrowserActivity.applyWindowInsets(view: View, windowInsets: WindowInsetsC
 
     // Workout our insets according to configuration
     // From API 35 layoutInDisplayCutoutMode is useless, instead of relying on the root window we need to adjust our layout ourselves
-    val fullscreen = configPrefs.hideToolBar
+    val fullscreen = browserFullscreen
     val insets = windowInsets.getInsets(if (fullscreen) {
         // Transient system bars revealed by an OS edge gesture must not shift the page.
         if (!configPrefs.useCutoutArea) WindowInsetsCompat.Type.displayCutout() else 0

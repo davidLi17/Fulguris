@@ -55,22 +55,9 @@
         />
 -->
 
-    <ImageButton
-        android:id="@+id/button_reload"
-        style="?android:attr/actionButtonStyle"
-        android:layout_width="@dimen/toolbar_height_portrait"
-        android:layout_height="match_parent"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="8dp"
-        android:layout_gravity="center"
-        android:contentDescription="@string/action_reload"
-        app:tooltipText="@{@string/action_reload}"
-        app:srcCompat="@drawable/ic_action_refresh"
-        android:nextFocusDown="@id/web_view" />
-
-    <ImageButton
+<ImageButton
         android:id="@+id/button_action_back"
+        android:visibility="gone"
         style="?android:attr/actionButtonStyle"
         android:layout_width="@dimen/toolbar_height_portrait"
         android:layout_height="match_parent"
@@ -84,6 +71,7 @@
 
     <ImageButton
         android:id="@+id/button_action_forward"
+        android:visibility="gone"
         style="?android:attr/actionButtonStyle"
         android:layout_width="@dimen/toolbar_height_portrait"
         android:layout_height="match_parent"
@@ -134,7 +122,7 @@
         android:minHeight="0dp"
         android:padding="8dp"
         android:layout_gravity="center"
-        app:srcCompat="@drawable/ic_lightning"
+        app:srcCompat="@drawable/ic_menu"
         android:contentDescription="@string/action_menu"
         app:tooltipText="@{@string/action_menu}"
         android:nextFocusDown="@id/web_view"

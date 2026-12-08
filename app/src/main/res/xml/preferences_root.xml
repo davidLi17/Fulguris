@@ -3,6 +3,15 @@
 <PreferenceScreen xmlns:x="http://schemas.android.com/apk/res-auto"
     xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <x.SwitchPreference
+        android:key="personal_fullscreen"
+        android:title="@string/pref_title_hide_tool_bar"
+        android:defaultValue="false"
+        x:summaryOn="@string/personal_fullscreen_on"
+        x:summaryOff="@string/personal_fullscreen_off"
+        x:icon="@drawable/ic_fullscreen"
+        x:singleLineTitle="false" />
+
     <Preference
         x:fragment="fulguris.settings.fragment.DisplaySettingsFragment"
         x:title="@string/pref_title_appearance"

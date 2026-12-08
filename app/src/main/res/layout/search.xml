@@ -83,7 +83,7 @@
             android:textColor="?attr/autoCompleteTitleColor"
             android:textColorHint="?attr/autoCompleteUrlColor"
             android:textCursorDrawable="@null"
-            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/button_reload"
             app:layout_constraintStart_toEndOf="@+id/search_ssl_status"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_goneMarginLeft="8dp"
@@ -101,5 +101,19 @@
             android:focusable="true"
             android:nextFocusDown="@id/web_view"
             />
+        <ImageButton
+            android:id="@+id/button_reload"
+            style="?android:attr/actionButtonStyle"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="6dp"
+            android:contentDescription="@string/action_reload"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tooltipText="@{@string/action_reload}"
+            app:srcCompat="@drawable/ic_action_refresh"
+            android:nextFocusDown="@id/web_view" />
     </fulguris.view.AddressBarLayout>
 </layout>

@@ -391,7 +391,7 @@
     <string name="pref_category_subscriptions">Subscriptions</string>
     <string name="pref_summary_subscriptions">Activate or cancel your subscriptions</string>
     <string name="pref_title_hide_status_bar">Hide status bar</string>
-    <string name="pref_title_hide_tool_bar">Hide tool bar when scrolling down</string>
+    <string name="pref_title_hide_tool_bar">Fullscreen</string>
     <string name="pref_title_show_tool_bar_when_scroll_up">Show tool bar when scrolling up</string>
     <string name="pref_title_show_tool_bar_on_page_top">Show tool bar at the top of the page</string>
     <string name="pref_title_hide_tool_bar_after">Hide tool bar after</string>
@@ -884,4 +884,11 @@
     <string name="extension_author_not_specified">Not specified</string>
     <string name="action_install">Install</string>
     <string name="pref_title_source_code">Source code</string>
+    <string name="personal_night_mode">Night mode</string>
+    <string name="personal_desktop_mode">Desktop mode</string>
+    <string name="personal_page_tools">Page tools</string>
+    <string name="personal_exit_incognito">Exit private mode</string>
+    <string name="personal_exit_fullscreen">Exit fullscreen</string>
+    <string name="personal_fullscreen_on">On in every orientation; use the floating menu to show controls</string>
+    <string name="personal_fullscreen_off">Off; show the compact top toolbar</string>
 </resources>

@@ -249,6 +249,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
     // Menus
     private lateinit var iMenuCustom: MenuPopupWindow
+    private lateinit var iMenuVia: ViaMenuPopupWindow
+
+    val browserFullscreen: Boolean get() = userPreferences.fullscreen
     lateinit var iMenuSessions: SessionsPopupWindow
     //TODO: put that in settings
     private lateinit var tabsDialog: BottomSheetDialog
@@ -406,17 +409,15 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 }
             }
         })
-        // Check if terms have been accepted
-        if (!userPreferences.acceptTerms) {
-            // Show app introduction for first-time users
-            startActivity(Intent(this, IntroActivity::class.java))
-            // User will have to restart incognito mode himself if this was an incognito activity
-            finish()
-            // Not sure why but if we return here we crash even after IntroActivity is shown
-            //return
-        }
-        //
+        // Open directly into browsing; the introduction remains available under About.
         updateConfigurationSharedPreferences()
+        // Preserve a first-version fullscreen setting, then share one value across all rotations.
+        if (!userPreferences.preferences.contains("personal_fullscreen")) {
+            val key = getString(R.string.pref_key_hide_tool_bar)
+            userPreferences.fullscreen = configPrefs.hideToolBar ||
+                getSharedPreferences(portraitSharedPreferencesName(), MODE_PRIVATE).getBoolean(key, false) ||
+                getSharedPreferences(landscapeSharedPreferencesName(), MODE_PRIVATE).getBoolean(key, false)
+        }
         // We want to control our decor
         WindowCompat.setDecorFitsSystemWindows(window,false)
 
@@ -535,34 +536,14 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             }.show()
         }
 
-        // Welcome new users or notify of updates
-        tabsManager.doOnceAfterInitialization {
-            // If our version code was changed
-            if (userPreferences.versionCode != BuildConfig.VERSION_CODE) {
-                // This callback is not tied to our lifecycle (TabsManager outlives
-                // us): if we're finishing/destroyed the window token is gone and
-                // showing a dialog would crash with BadTokenException.
-                val canShowDialog = !isFinishing && !isDestroyed
-                if (userPreferences.versionCode==0
-                        // Added this check to avoid show welcome message to existing installation
-                        // TODO: Remove that a few versions down the road
-                        && sessionsManager.sessions().count()==1 && tabsManager.allTabs.count()==1) {
-                    // First run
-                    if (canShowDialog) welcomeToFulguris()
-                } else {
-                    // Version was updated
-                    if (canShowDialog) notifyVersionUpdate()
-                }
-                // Persist our current version so that we don't kick in next time
-                userPreferences.versionCode = BuildConfig.VERSION_CODE
-            }
-        }
+        // Keep upgrades quiet; release information is available from the download page.
+        userPreferences.versionCode = BuildConfig.VERSION_CODE
 
         // This callback is trigger after we switch session, Could be useful at some point
         //tabsManager.doAfterInitialization {}
 
         // Hook in buttons with onClick handler
-        iBindingToolbarContent.buttonReload.setOnClickListener(this)
+        iBindingToolbarContent.addressBarInclude.buttonReload.setOnClickListener(this)
     }
 
     /**
@@ -760,7 +741,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         // An outside tap / back may be consumed by a popup window before it reaches our backdrop.
         // Wait until a same-turn menu switch has had a chance to open its replacement.
         mainHandler.post {
-            if (!iMenuCustom.isShowing && !iMenuSessions.isShowing) closeFullscreenToolbar()
+            if (!iMenuCustom.isShowing && !iMenuVia.isShowing && !iMenuSessions.isShowing) closeFullscreenToolbar()
         }
     }
 
@@ -768,6 +749,15 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * Create our unified custom menu that handles both MainMenu and TabMenu modes
      */
     private fun createMenuCustom() {
+        iMenuVia = ViaMenuPopupWindow(this,
+            onAction = { executeAction(it) },
+            onPageTools = { showMenuFull() },
+            onFullscreen = {
+                userPreferences.fullscreen = !userPreferences.fullscreen
+                setupToolBar(resources.configuration)
+                ViewCompat.requestApplyInsets(iBinding.root)
+            }
+        ).apply { setOnDismissListener { justClosedMenuCountdown() } }
         iMenuCustom = MenuPopupWindow(layoutInflater, mode = MenuType.MainMenu)
 
         iMenuCustom.apply {
@@ -1048,10 +1038,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * Actually show the main menu
      */
     private fun doShowMenuMain() {
-        // Switch to main menu mode
-        iMenuCustom.switchMode(MenuType.MainMenu)
-        // Open our menu
-        iMenuCustom.show(iBindingToolbarContent.buttonMore)
+        iMenuVia.show(iBindingToolbarContent.buttonMore,
+            browserFullscreen, tabsManager.currentTab?.darkMode ?: false,
+            tabsManager.currentTab?.desktopMode ?: false, isIncognito())
     }
 
     /**
@@ -1212,7 +1201,12 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             iBinding.fullscreenToolbarHost,
             iBinding.fullscreenToolbarButton,
             iBinding.fullscreenToolbarOutside,
-            onToggle = { toggleToolBar() },
+            onToggle = {
+                if (toggleToolBar()) {
+                    // Lay out the overlaid controls before anchoring the menu below them.
+                    iBindingToolbarContent.buttonMore.post { showMenuMain() }
+                }
+            },
             onDismiss = { closeFullscreenToolbar() }
         )
 
@@ -1315,10 +1309,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         iBinding.drawerLayout.addDrawerListener(DrawerLocker())
 
 
-        // Show incognito icon in more menu button
-        if (isIncognito()) {
-            iBindingToolbarContent.buttonMore.setImageResource(R.drawable.ic_incognito)
-        }
+        iBindingToolbarContent.buttonMore.setImageResource(R.drawable.ic_menu)
 
         // Is that still needed
         val customView = iBinding.toolbarInclude.toolbar
@@ -1490,70 +1481,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     /**
      *
      */
-    @SuppressLint("ClickableViewAccessibility")
     private fun setupButtonMore() {
-
-        iBindingToolbarContent.buttonMore.setOnClickListener {
-            // Without that handler we don't get audio feedback on F(x)tec Pro
-            // On TV there is no touch input, so the remote select key reaches this click
-            // listener (the GestureDetector below only reacts to MotionEvent). Open the menu
-            // here or the button would only play its ripple without doing anything.
-            if (packageManager.hasSystemFeature("android.software.leanback")) {
-                showMenuMain()
-            }
-        }
-
-        val menuSwipeDetector = GestureDetectorCompat(this, object : GestureDetector.SimpleOnGestureListener() {
-
-            override fun onDoubleTapEvent(e: MotionEvent): Boolean {
-                Timber.d("onDoubleTapEvent menu")
-                showMenuWebPage()
-                return true
-            }
-
-            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                Timber.d("onSingleTapUp menu")
-                showMenuMain()
-                return true
-            }
-
-//            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-//                Timber.d("onSingleTapConfirmed menu")
-//                showMenuMain()
-//                return true
-//            }
-
-            override fun onFling(event1: MotionEvent?, event2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-
-                if (event1==null) {
-                    return false
-                }
-
-                // No swipe when too long
-                if ((event2.eventTime - event1.eventTime) > kMaxSwipeTime) {
-                    return false
-                }
-                //Timber.d("onFling: $event1 $event2")
-                val dX = abs(event1.x - event2.x)
-                val dY = abs(event1.y - event2.y)
-                Timber.d("onFling menu: $velocityX ; $velocityY : $dX ; $dY : $kMinSwipeDistance ; $kMaxSwipeDistance")
-                if (dY > kMinSwipeDistance && dX < kMaxSwipeDistance) {
-                    showMenuWebPage()
-                    return true
-                }
-                return false
-            }
-        })
-
-        iBindingToolbarContent.buttonMore.setOnTouchListener { v, event ->
-            if (menuSwipeDetector.onTouchEvent(event)) {
-                v.performClick()
-                // Set focus to menu button
-                v.requestFocus()
-                return@setOnTouchListener true
-            }
-            false
-        }
+        iBindingToolbarContent.buttonMore.setOnClickListener { showMenuMain() }
     }
 
     /**
@@ -1653,14 +1582,14 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
         if (verticalTabBar) {
             iBindingToolbarContent.tabsButton.isVisible = true
-            iBindingToolbarContent.homeButton.isVisible = false
+            iBindingToolbarContent.homeButton.isVisible = true
             iBinding.toolbarInclude.tabBarContainer.isVisible = false
             iBinding.layoutTabsLeft.isVisible = !tabBarInDrawer && !swapBookmarksAndTabs
             iBinding.layoutTabsRight.isVisible = !tabBarInDrawer && swapBookmarksAndTabs
             //iBinding.leftDrawer.isVisible = tabBarInDrawer
             //iBinding.rightDrawer.isVisible = tabBarInDrawer
         } else {
-            iBindingToolbarContent.tabsButton.isVisible = false
+            iBindingToolbarContent.tabsButton.isVisible = true
             iBindingToolbarContent.homeButton.isVisible = true
             iBinding.toolbarInclude.tabBarContainer.isVisible = true
             iBinding.layoutTabsLeft.isVisible = false
@@ -2050,7 +1979,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      *
      */
     private fun initFullScreen() {
-        isFullScreen = configPrefs.hideToolBar
+        isFullScreen = browserFullscreen
     }
 
 
@@ -2208,8 +2137,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         val threshold = dimen(R.dimen.toolbar_height_portrait) * 10
         // If our tool bar is longer than 10 action buttons then we show extra buttons
         (iBinding.toolbarInclude.toolbar.width>threshold).let{
-            iBindingToolbarContent.buttonActionBack.isVisible = it
-            iBindingToolbarContent.buttonActionForward.isVisible = it
+            iBindingToolbarContent.buttonActionBack.isVisible = false
+            iBindingToolbarContent.buttonActionForward.isVisible = false
             // Hide tab bar action buttons if no room for them
             if (tabsView is TabsDesktopView) {
                 (tabsView as TabsDesktopView).iBinding.actionButtons.isVisible = it
@@ -3009,7 +2938,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         if (!configPrefs.pullToRefresh) {
             // User does not want to use pull to refresh
             iTabViewContainerFront.isEnabled = false
-            iBindingToolbarContent.buttonReload.visibility = View.VISIBLE
+            iBindingToolbarContent.addressBarInclude.buttonReload.visibility = View.VISIBLE
             return
         }
 
@@ -3023,9 +2952,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      *
      */
     private fun updateReloadButton() {
-        // Don't show reload button if pull-to-refresh is enabled and once we are not loading
-        iBindingToolbarContent.buttonReload.isVisible = !iTabViewContainerFront.isEnabled || isLoading()
-        iBindingToolbarContent.buttonReload.setImageResource(if (isLoading()) R.drawable.ic_action_delete else R.drawable.ic_action_refresh);
+        // Keep refresh inside the address field, as in the familiar compact toolbar.
+        iBindingToolbarContent.addressBarInclude.buttonReload.isVisible = true
+        iBindingToolbarContent.addressBarInclude.buttonReload.setImageResource(if (isLoading()) R.drawable.ic_action_delete else R.drawable.ic_action_refresh);
     }
 
     /**
@@ -3820,6 +3749,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         updateConfiguration()
 
         iMenuCustom.dismiss() // As it won't update somehow
+        iMenuVia.dismiss()
         // Make sure our drawers adjust accordingly
         iBinding.drawerLayout.requestLayout()
 
@@ -3987,6 +3917,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
         // Dismiss any popup menu
         iMenuCustom.dismiss()
+        iMenuVia.dismiss()
         iMenuSessions.dismiss()
 
         if (isIncognito() && isFinishing) {
@@ -4408,7 +4339,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         iBindingToolbarContent.addressBarInclude.searchSslStatus.setColorFilter(currentToolBarTextColor)
         // Toolbar buttons filter
         iBindingToolbarContent.buttonMore.setColorFilter(currentToolBarTextColor)
-        iBindingToolbarContent.buttonReload.setColorFilter(currentToolBarTextColor)
+        iBindingToolbarContent.addressBarInclude.buttonReload.setColorFilter(currentToolBarTextColor)
 
         // Pull to refresh spinner color also follow current theme
         iTabViewContainerFront.setProgressBackgroundColorSchemeColor(color)
@@ -4819,11 +4750,20 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     private fun openTabs() {
 
-        // Defensive, don't show empty drawers when not in use
+        closeFullscreenToolbar()
+        // Keep the count button useful alongside the tablet's horizontal tab strip too.
         if (!configPrefs.tabBarInDrawer) {
+            val tabs = tabsManager.allTabs.toList()
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.tabs)
+                .setItems(tabs.map { it.title }.toTypedArray()) { _, index ->
+                    tabsManager.tabChanged(index, false, false)
+                }
+                .setPositiveButton(R.string.action_new_tab) { _, _ -> executeAction(R.id.action_new_tab) }
+                .setNegativeButton(R.string.close, null)
+                .launch()
             return
         }
-        closeFullscreenToolbar()
         if (customView != null) onHideCustomView()
 
         if (showingBookmarks()) {
@@ -5229,7 +5169,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * Hide the status bar according to orientation and user preferences
      */
     private fun setFullscreenIfNeeded() {
-        val fullscreen = configPrefs.hideToolBar || customView != null
+        val fullscreen = browserFullscreen || customView != null
         setFullscreen(fullscreen || configPrefs.hideStatusBar, fullscreen)
     }
 
@@ -5253,7 +5193,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         //WindowCompat.getInsetsController(window,window.decorView).show(WindowInsetsCompat.Type.systemBars())
 
         // Browser fullscreen always hides both system bars, regardless of the scroll settings.
-        val fullscreen = configPrefs.hideToolBar || customView != null
+        val fullscreen = browserFullscreen || customView != null
         val shouldHide = enabled || fullscreen
         val shouldImmerse = immersive || fullscreen
         hideStatusBar = shouldHide
@@ -5342,7 +5282,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     override fun showActionBar() {
         Timber.d("showActionBar")
         // Scroll-up, page-top, load and tab-switch callbacks never open the fullscreen overlay.
-        if (configPrefs.hideToolBar || customView != null) return
+        if (browserFullscreen || customView != null) return
         iBinding.toolbarInclude.toolbarLayout.visibility = View.VISIBLE
         if (tabsManager.currentTab?.isLoading != true && currentTabView?.hasFocus() == true)
             scheduleHideToolBarTimeout()
@@ -5414,7 +5354,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         // Never hide while the search field (or anything else) is focused.
         if (currentTabView?.hasFocus() != true) return
         // Keep the tool bar up while a menu / panel is open so we don't yank it out from under the user
-        if (iMenuCustom.isShowing || iMenuSessions.isShowing) return
+        if (iMenuCustom.isShowing || iMenuVia.isShowing || iMenuSessions.isShowing) return
         if (iBinding.drawerLayout.isDrawerOpen(Gravity.START) ||
             iBinding.drawerLayout.isDrawerOpen(Gravity.END) ||
             iBinding.drawerLayout.isDrawerOpen(Gravity.LEFT) ||
@@ -5458,7 +5398,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     }
 
     private fun updateFullscreenToolbar() {
-        if (configPrefs.hideToolBar || customView != null) {
+        if (browserFullscreen || customView != null) {
             cancelHideToolBarTimeout()
             iFullscreenToolbar.moveHostTo(fullscreenContainerView)
             iFullscreenToolbar.activate()
@@ -5601,7 +5541,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         when (v.id) {
             R.id.home_button -> currentTab.apply { requestFocus(); loadHomePage() }
             // When not using drawer for tabs that button is used to show webpage menu
-            R.id.tabs_button -> if (configPrefs.tabBarInDrawer) openTabs() else {showMenuWebPage()}
+            R.id.tabs_button -> openTabs()
             R.id.button_reload -> refreshOrStop()
             R.id.button_next -> currentTab.findNext()
             R.id.button_back -> currentTab.findPrevious()
