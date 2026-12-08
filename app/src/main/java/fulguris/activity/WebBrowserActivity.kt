@@ -234,8 +234,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
     // Used to apply changes live when configuration preferences are adjusted from options settings
     private val configPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
         Timber.d("Config prefs changed")
-        updateConfiguration()
+        if (::iFullscreenToolbar.isInitialized && !isDestroyed) updateConfiguration()
     }
+    private var observedConfigPreferences: SharedPreferences? = null
 
     // HTTP
     private lateinit var queue: RequestQueue
@@ -544,6 +545,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
         // Hook in buttons with onClick handler
         iBindingToolbarContent.addressBarInclude.buttonReload.setOnClickListener(this)
+        iBinding.root.post { LocalCrashReporter.showPreviousCrash(this) }
     }
 
     /**
@@ -555,8 +557,10 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         updateConfigPrefs()
         // I reckon that should prevent accumulating listeners
         // Single unneeded notifications should not impact performance and functionality
-        configPrefs.preferences.unregisterOnSharedPreferenceChangeListener(configPrefsListener)
-        configPrefs.preferences.registerOnSharedPreferenceChangeListener(configPrefsListener)
+        observedConfigPreferences?.unregisterOnSharedPreferenceChangeListener(configPrefsListener)
+        observedConfigPreferences = configPrefs.preferences.also {
+            it.registerOnSharedPreferenceChangeListener(configPrefsListener)
+        }
     }
 
     /**
@@ -753,9 +757,14 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             onAction = { executeAction(it) },
             onPageTools = { showMenuFull() },
             onFullscreen = {
-                userPreferences.fullscreen = !userPreferences.fullscreen
-                setupToolBar(resources.configuration)
-                ViewCompat.requestApplyInsets(iBinding.root)
+                // Let the popup finish dismissing before changing its anchor's parent.
+                iBinding.root.post {
+                    if (!isFinishing && !isDestroyed) {
+                        userPreferences.fullscreen = !userPreferences.fullscreen
+                        setupToolBar(resources.configuration)
+                        ViewCompat.requestApplyInsets(iBinding.root)
+                    }
+                }
             }
         ).apply { setOnDismissListener { justClosedMenuCountdown() } }
         iMenuCustom = MenuPopupWindow(layoutInflater, mode = MenuType.MainMenu)
@@ -1204,7 +1213,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
             onToggle = {
                 if (toggleToolBar()) {
                     // Lay out the overlaid controls before anchoring the menu below them.
-                    iBindingToolbarContent.buttonMore.post { showMenuMain() }
+                    iBindingToolbarContent.buttonMore.post {
+                        if (!isFinishing && !isDestroyed && iFullscreenToolbar.isExpanded) showMenuMain()
+                    }
                 }
             },
             onDismiss = { closeFullscreenToolbar() }
@@ -1991,6 +2002,9 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      * TODO: Configuration parameter should not be needed. Remove it at some point
      */
     private fun setupToolBar(configuration: Configuration) {
+        iMenuVia.dismiss()
+        iMenuCustom.dismiss()
+        iMenuSessions.dismiss()
         closeFullscreenToolbar()
         iFullscreenToolbar.restoreInline()
         initFullScreen()
@@ -2005,21 +2019,21 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
 
                 // Move search bar to the bottom
                 iBinding.findInPageInclude.root.let {
-                    it.removeFromParent()?.addView(it)
+                    it.reorderImmediately()
                 }
 
                 // Move toolbar to the bottom
-                root.removeFromParent()?.addView(root)
+                root.reorderImmediately()
 
                 // Rearrange it so that it is upside down
                 // Put tab bar at the bottom
-                tabBarContainer.removeFromParent()?.addView(tabBarContainer)
+                tabBarContainer.reorderImmediately()
                 // Put progress bar at the top
-                progressView.removeFromParent()?.addView(progressView, 0)
+                progressView.reorderImmediately(0)
                 // Take care of tab drawer if any
                 (tabsView as? TabsDrawerView)?.apply {
                     // Put our tab list on top then to push toolbar to the bottom
-                    iBinding.tabsList.removeFromParent()?.addView(iBinding.tabsList, 0)
+                    iBinding.tabsList.reorderImmediately(0)
                     // Use reversed layout from bottom to top
                     (iBinding.tabsList.layoutManager as? LinearLayoutManager)?.apply {
                         reverseLayout = true
@@ -2031,7 +2045,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 // Take care of bookmarks drawer
                 (bookmarksView as? BookmarksDrawerView)?.apply {
                     // Put our list on top then to push toolbar to the bottom
-                    iBinding.listBookmarks.removeFromParent()?.addView(iBinding.listBookmarks, 0)
+                    iBinding.listBookmarks.reorderImmediately(0)
                     // Use reversed layout from bottom to top
                     (iBinding.listBookmarks.layoutManager as? LinearLayoutManager)?.reverseLayout = true
                 }
@@ -2047,7 +2061,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                     stackFromEnd = true
                 }
                 // Move sessions menu toolbar to the bottom
-                iMenuSessions.iBinding.toolbar.apply{removeFromParent()?.addView(this)}
+                iMenuSessions.iBinding.toolbar.apply{reorderImmediately()}
 
                 // Setup custom menu for bottom toolbars
                 iMenuCustom.setupToolbarLayout()
@@ -2062,24 +2076,24 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 iBinding.fabInclude.fabTabClose.apply {setGravityBottom(layoutParams as LinearLayout.LayoutParams)}
 
                 // ctrlTabBack at the top
-                iBinding.fabInclude.fabBack.apply{removeFromParent()?.addView(this, 0)}
+                iBinding.fabInclude.fabBack.apply{reorderImmediately(0)}
             } else {
                 // Move search in page to top
                 iBinding.findInPageInclude.root.let {
-                    it.removeFromParent()?.addView(it, 0)
+                    it.reorderImmediately(0)
                 }
                 // Move toolbar to the top
-                root.removeFromParent()?.addView(root, 0)
+                root.reorderImmediately(0)
                 //iBinding.uiLayout.addView(root, 0)
                 // Rearrange it so that it is the right way up
                 // Put tab bar at the bottom
-                tabBarContainer.removeFromParent()?.addView(tabBarContainer, 0)
+                tabBarContainer.reorderImmediately(0)
                 // Put progress bar at the top
-                progressView.removeFromParent()?.addView(progressView)
+                progressView.reorderImmediately()
                 // Take care of tab drawer if any
                 (tabsView as? TabsDrawerView)?.apply {
                     // Put our tab list at the bottom
-                    iBinding.tabsList.removeFromParent()?.addView(iBinding.tabsList)
+                    iBinding.tabsList.reorderImmediately()
                     // Use straight layout from top to bottom
                     (iBinding.tabsList.layoutManager as? LinearLayoutManager)?.apply {
                         reverseLayout = false
@@ -2092,7 +2106,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 // Take care of bookmarks drawer
                 (bookmarksView as? BookmarksDrawerView)?.apply {
                     // Put our list at the bottom
-                    iBinding.listBookmarks.removeFromParent()?.addView(iBinding.listBookmarks)
+                    iBinding.listBookmarks.reorderImmediately()
                     // Use reversed layout from bottom to top
                     (iBinding.listBookmarks.layoutManager as? LinearLayoutManager)?.reverseLayout = false
                 }
@@ -2108,7 +2122,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                     stackFromEnd = false
                 }
                 // Move sessions menu toolbar to the top
-                iMenuSessions.iBinding.toolbar.apply{removeFromParent()?.addView(this, 0)}
+                iMenuSessions.iBinding.toolbar.apply{reorderImmediately(0)}
 
                 // Setup custom menu for top toolbars
                 iMenuCustom.setupToolbarLayout()
@@ -2123,7 +2137,7 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
                 iBinding.fabInclude.fabTabClose.apply {setGravityTop(layoutParams as LinearLayout.LayoutParams)}
 
                 // ctrlTabBack at the bottom
-                iBinding.fabInclude.fabBack.apply{removeFromParent()?.addView(this)}
+                iBinding.fabInclude.fabBack.apply{reorderImmediately()}
             }
         }
         updateFullscreenToolbar()
@@ -4085,6 +4099,8 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
      */
     override fun onDestroy() {
         Timber.d("onDestroy")
+        observedConfigPreferences?.unregisterOnSharedPreferenceChangeListener(configPrefsListener)
+        observedConfigPreferences = null
 
         // Break cycling references that would trip GC
         // Must be needed since View holds a reference to this as a context
@@ -5226,10 +5242,14 @@ abstract class WebBrowserActivity : ThemedBrowserActivity(),
         }
 
         // Keep our bottom sheets dialog in sync
-        tabsDialog.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility
-        tabsDialog.window?.setFlags(window.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        bookmarksDialog.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility
-        bookmarksDialog.window?.setFlags(window.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (::tabsDialog.isInitialized) {
+            tabsDialog.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility
+            tabsDialog.window?.setFlags(window.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        if (::bookmarksDialog.isInitialized) {
+            bookmarksDialog.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility
+            bookmarksDialog.window?.setFlags(window.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
 
 
     }

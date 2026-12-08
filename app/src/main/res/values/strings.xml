@@ -891,4 +891,8 @@
     <string name="personal_exit_fullscreen">Exit fullscreen</string>
     <string name="personal_fullscreen_on">On in every orientation; use the floating menu to show controls</string>
     <string name="personal_fullscreen_off">Off; show the compact top toolbar</string>
+    <string name="personal_crash_title">Previous crash report</string>
+    <string name="personal_crash_message">The app crashed last time. Copy or share this report to help find the cause. Reports stay on this device until you share them.</string>
+    <string name="personal_crash_copied">Crash report copied</string>
+    <string name="personal_crash_share_failed">Unable to open sharing. Use Copy to send the report.</string>
 </resources>

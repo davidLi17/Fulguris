@@ -129,8 +129,8 @@ android {
             dimension "BRAND"
             isDefault = true
             applicationId "org.fulguris.personal"
-            versionCode 2026120802
-            versionName "26.12.8-lhg.2"
+            versionCode 2026120803
+            versionName "26.12.8-lhg.3"
         }
 
         /*

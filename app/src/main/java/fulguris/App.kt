@@ -99,6 +99,7 @@ class App : Application(), SharedPreferences.OnSharedPreferenceChangeListener,
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        fulguris.utils.LocalCrashReporter.install(this)
         // We only need to install that multi DEX library when not doing minify code optimization, typically in debug, and on devices below API level 21.
         // In fact from API level 21 and above Android Runtime (ART) is used rather than deprecated Dalvik.
         // Since ART has multi DEX support built-in we don't need to install that DEX library from API level 21 and above.
@@ -212,14 +213,18 @@ class App : Application(), SharedPreferences.OnSharedPreferenceChangeListener,
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
 
         Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
-            if (userPreferences.crashLogs) {
-                fulguris.utils.FileUtils.writeCrashToStorage(ex)
-            }
-
-            if (defaultHandler != null) {
-                defaultHandler.uncaughtException(thread, ex)
-            } else {
-                exitProcess(2)
+            try {
+                if (userPreferences.crashLogs) {
+                    fulguris.utils.FileUtils.writeCrashToStorage(ex)
+                }
+            } catch (_: Throwable) {
+                // Optional external logging must not prevent the private report / system handler.
+            } finally {
+                if (defaultHandler != null) {
+                    defaultHandler.uncaughtException(thread, ex)
+                } else {
+                    exitProcess(2)
+                }
             }
         }
 

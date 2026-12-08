@@ -1,0 +1,56 @@
+plugins { id 'java' }
+repositories { mavenLocal(); google(); mavenCentral() }
+configurations { compiler; androidCore }
+def sdk = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (!sdk) throw new GradleException('Set ANDROID_HOME to the installed Android SDK')
+dependencies {
+    compiler 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.10'
+    androidCore 'androidx.core:core:1.16.0@aar'
+    androidCore 'androidx.core:core-ktx:1.16.0@aar'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.10'
+    implementation files(new File(sdk, 'platforms/android-36/android.jar'))
+    implementation fileTree(layout.buildDirectory.dir('core')) { include '*.jar' }
+    testImplementation 'org.robolectric:robolectric:4.17'
+    testImplementation 'junit:junit:4.13.2'
+}
+tasks.register('extractCore') {
+    doLast {
+        configurations.androidCore.files.each { artifact ->
+            def name = artifact.name.replace('.aar', '.jar')
+            def target = layout.buildDirectory.file('core/' + name).get().asFile
+            if (!target.exists()) {
+                copy { from zipTree(artifact); include 'classes.jar'; rename 'classes.jar', name
+                    into target.parentFile }
+            }
+        }
+    }
+}
+tasks.named('compileJava') { dependsOn 'extractCore' }
+tasks.register('compileController', JavaExec) {
+    dependsOn 'compileJava'
+    classpath = configurations.compiler
+    mainClass = 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler'
+    doFirst {
+        args '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-classpath',
+            (configurations.compileClasspath + files(layout.buildDirectory.dir('classes/java/main'))).asPath,
+            '-d', layout.buildDirectory.dir('classes/kotlin/main').get().asFile.absolutePath
+        args fileTree('src/main/kotlin').matching { include '**/*.kt' }.files*.absolutePath
+    }
+}
+sourceSets.main.output.dir(layout.buildDirectory.dir('classes/kotlin/main'), builtBy: 'compileController')
+tasks.named('compileTestJava') { dependsOn 'compileController' }
+test {
+    maxHeapSize = '1g'
+    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    doFirst {
+        classpath = files(classpath.files.collect { artifact ->
+            if (!artifact.name.endsWith('.aar')) return artifact
+            def target = layout.buildDirectory.dir('aar/' + artifact.name).get().asFile
+            if (!new File(target, 'classes.jar').exists()) {
+                copy { from zipTree(artifact); include 'classes.jar'; into target }
+            }
+            return new File(target, 'classes.jar')
+        })
+    }
+    testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+}

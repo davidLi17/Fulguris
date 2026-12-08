@@ -24,6 +24,7 @@ class FullscreenToolbarController(
     onDismiss: () -> Unit
 ) {
     private val inlineParent = toolbar.parent as ViewGroup
+    private val inlineIndex = inlineParent.indexOfChild(toolbar)
     private val inlineParams = toolbar.layoutParams
     private val homeParent = host.parent as ViewGroup
     private val homeParams = host.layoutParams
@@ -50,20 +51,16 @@ class FullscreenToolbarController(
     /** Called before configuration rearranges the original toolbar and its tablet tab strip. */
     fun restoreInline() {
         close()
-        if (toolbar.parent != inlineParent) {
-            (toolbar.parent as ViewGroup).removeView(toolbar)
-            inlineParent.addView(toolbar, 0, inlineParams)
-        }
         isActive = false
+        toolbar.moveImmediatelyTo(inlineParent, inlineIndex, inlineParams)
         host.isVisible = false
         toolbar.isVisible = true
     }
 
     fun activate() {
         if (isActive) return
-        (toolbar.parent as ViewGroup).removeView(toolbar)
         // Index 0 is the outside-tap target; the button always stays above the controls.
-        host.addView(toolbar, 1, FrameLayout.LayoutParams(
+        toolbar.moveImmediatelyTo(host, 1, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
         ))
         isActive = true
@@ -94,11 +91,10 @@ class FullscreenToolbarController(
     fun moveHostTo(parent: FrameLayout?) {
         val target = parent ?: homeParent
         if (host.parent == target) return
-        (host.parent as ViewGroup).removeView(host)
         if (parent != null) {
-            parent.addView(host, FrameLayout.LayoutParams(-1, -1))
+            host.moveImmediatelyTo(parent, params = FrameLayout.LayoutParams(-1, -1))
         } else {
-            target.addView(host, homeIndex, homeParams)
+            host.moveImmediatelyTo(target, homeIndex, homeParams)
         }
     }
 
@@ -120,7 +116,7 @@ class FullscreenToolbarController(
 
     private fun updateToolbarPosition() {
         if (!isActive) return
-        val params = toolbar.layoutParams as FrameLayout.LayoutParams
+        val params = toolbar.layoutParams as? FrameLayout.LayoutParams ?: return
         params.leftMargin = safeLeft
         params.rightMargin = safeRight
         params.topMargin = safeTop + edge * 2 + button.layoutParams.height
@@ -160,7 +156,7 @@ class FullscreenToolbarController(
                     startY = (button.layoutParams as FrameLayout.LayoutParams).topMargin
                     moving = false
                     button.isPressed = true
-                    host.parent.requestDisallowInterceptTouchEvent(true)
+                    host.parent?.requestDisallowInterceptTouchEvent(true)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX
@@ -177,7 +173,7 @@ class FullscreenToolbarController(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     button.isPressed = false
-                    host.parent.requestDisallowInterceptTouchEvent(false)
+                    host.parent?.requestDisallowInterceptTouchEvent(false)
                     if (event.actionMasked == MotionEvent.ACTION_UP && !moving) button.performClick()
                 }
             }
